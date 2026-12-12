@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `build-this` and `release-this` agent skills for building the Windows installer, generating its SHA-256 checksum, and publishing GitHub releases.
+- Documented the release policy in `AGENTS.md` to limit testing to changed behavior and skip running Setup on the user's machine.
+
 ## [0.13.1] - 2026-11-14
 
 ### Fixed
