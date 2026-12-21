@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-21
+
+### Added
+
+- Displayed the active file extensions and destination on R3 and made both editable from the rule’s Settings button.
+
+### Fixed
+
+- Updated the Conformant Folder preview to expand the Data folder and show one example per configured extension after editing R3 settings or re-enabling the rule.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added
