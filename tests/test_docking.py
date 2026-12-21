@@ -430,6 +430,30 @@ class DockingTests(unittest.TestCase):
         self.assertFalse(model.item(0).isEditable())
         self.assertFalse(model.item(0).child(0).isEditable())
 
+    def test_r3_edits_reveal_current_examples_and_restore_them_on_enable(self):
+        tree = self.host.preview.rootObject().findChild(QObject, "targetTree")
+        model = self.controller.targetTree
+        index = next(i for i, rule in enumerate(self.controller.rules) if rule["id"] == "data_extensions")
+
+        def assert_examples(folder, examples):
+            APP.processEvents()
+            QMetaObject.invokeMethod(tree, "forceLayout")
+            data = model.item(2)
+            self.assertEqual(data.text(), folder)
+            self.assertEqual([data.child(i).text() for i in range(data.rowCount())], examples)
+            self.assertEqual(tree.property("rows"), model.rowCount() + len(examples))
+
+        self.edit_setting("dataExtensions", "csv;json;parquet;xml;")
+        assert_examples("Data/", ["file.csv", "file.json", "file.parquet", "file.xml"])
+        self.edit_setting("dataExtensions", "csv;parquet;xml;tsv;")
+        self.edit_setting("dataFolder", "Records")
+        expected = ["file.csv", "file.parquet", "file.xml", "file.tsv"]
+        assert_examples("Records", expected)
+        self.controller.setEnabled(index, False)
+        self.assertEqual(model.findItems("Records"), [])
+        self.controller.setEnabled(index, True)
+        assert_examples("Records", expected)
+
     def test_data_preview_tracks_extension_edits_and_empty_list(self):
         self.controller.imageExtensions = ""
         self.controller.videoExtensions = ""

@@ -18,6 +18,13 @@ Pane {
         font: panel.font
     }
 
+    Connections {
+        target: panel.controller
+        function onDataPreviewChanged(example) {
+            tree.expandToIndex(example)
+        }
+    }
+
     ColumnLayout {
         id: contents
         anchors.fill: parent

@@ -147,7 +147,8 @@ GroupBox {
                     text: ({
                         landscape: qsTr("Move landscape and square videos"),
                         landscape_images: qsTr("Move landscape and square images"),
-                        data_extensions: qsTr("Move data files into Data folder"),
+                        data_extensions: qsTr("Move data files to %1 (%2)")
+                            .arg(panel.controller.dataFolder).arg(panel.controller.dataExtensions),
                         extension: qsTr("Group loose files by extension"),
                         rename_images: qsTr("Single images folder"),
                         rename_videos: qsTr("Single videos folder"),

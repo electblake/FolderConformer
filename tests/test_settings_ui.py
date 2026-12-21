@@ -974,6 +974,37 @@ class SettingsUiTests(unittest.TestCase):
                          "mp4;ts;m4v;wmv;avi;mov;mkv;webm;mpg;mpeg;mts;m2ts;m2v;vob;flv;3gp;3g2;ogv;asf")
         self.assertEqual(controller.imageExtensions, "jpg;jpeg;png;webp;heic")
 
+    def test_r3_settings_share_extensions_with_check_and_run_once(self):
+        folder = Path(self.temporary.name) / "input"
+        folder.mkdir()
+        for name in ("report.CSV", "records.json", "notes.txt"):
+            (folder / name).touch()
+        controller = Controller(str(folder))
+        engine = QQmlApplicationEngine()
+        engine.addImageProvider("standard", StandardIconProvider())
+        engine.setInitialProperties({"controller": controller})
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent.parent / "folderconformer/qml/Main.qml")))
+        window = engine.rootObjects()[0]
+        QMetaObject.invokeMethod(self.rule_control(window, "data_extensionsSettings"), "clicked")
+        dialog = window.findChild(QQuickWindow, "settingsDialog")
+        for key, value in (("dataExtensions", "csv;json;"), ("dataFolder", "Records")):
+            field = self.folder_alias_field(dialog, key)
+            self.assertTrue(field.property("visible"))
+            field.setProperty("text", value)
+            QMetaObject.invokeMethod(field, "textEdited")
+        dialog.close()
+        self.assertIn("csv;json;", self.rule_control(window, "data_extensionsEnabled").property("text"))
+        self.assertEqual(Controller().dataExtensions, "csv;json;")
+        for action, status in (("Check", "BAD"), ("RunOnce", None), ("Check", "OK")):
+            QMetaObject.invokeMethod(self.rule_control(window, "data_extensions" + action), "clicked")
+            self.assertTrue(controller.process.waitForFinished(10000))
+            self.assertEqual(controller.process.exitCode(), 0)
+            if status:
+                self.assertEqual(controller.checkStatuses["data_extensions"], status)
+        self.assertEqual({p.name for p in (folder / "Records").iterdir()}, {"report.CSV", "records.json"})
+        self.assertTrue((folder / "notes.txt").is_file())
+        window.close()
+
     def test_data_rule_checks_and_run_once_use_custom_settings(self):
         folder = Path(self.temporary.name) / "input"
         folder.mkdir()

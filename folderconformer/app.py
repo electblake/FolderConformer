@@ -71,6 +71,7 @@ class ActivityLogHandler(logging.Handler):
 
 class Controller(QObject):
     configurationChanged = Signal()
+    dataPreviewChanged = Signal("QModelIndex")
     checkStatusesChanged = Signal()
     runningChanged = Signal()
     runStateChanged = Signal()
@@ -221,6 +222,13 @@ class Controller(QObject):
             self.sync_target_items(item, children)
         if parent.rowCount() > len(entries):
             parent.removeRows(len(entries), parent.rowCount() - len(entries))
+
+    def show_data_preview(self):
+        for row in range(self._target_tree.rowCount()):
+            item = self._target_tree.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == "data" and item.hasChildren():
+                self.dataPreviewChanged.emit(item.child(0).index())
+                return
 
     @Property(QObject, constant=True)
     def updates(self):
@@ -431,6 +439,7 @@ class Controller(QObject):
         self._check_statuses = {}
         self.checkStatusesChanged.emit()
         self.save()
+        self.show_data_preview()
 
     @Property(str, notify=configurationChanged)
     def videoExtensions(self):
@@ -464,6 +473,7 @@ class Controller(QObject):
         self._check_statuses = {}
         self.checkStatusesChanged.emit()
         self.save()
+        self.show_data_preview()
 
     @Property("QVariantList", notify=configurationChanged)
     def rules(self):
@@ -562,6 +572,8 @@ class Controller(QObject):
         self._check_statuses = {key: value for key, value in self._check_statuses.items() if key != "music_videos"}
         self.checkStatusesChanged.emit()
         self.save()
+        if enabled and self._rules[index]["id"] == "data_extensions":
+            self.show_data_preview()
 
     @Slot(int, int)
     def moveRule(self, index, offset):

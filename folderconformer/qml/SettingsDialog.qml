@@ -39,7 +39,7 @@ ApplicationWindow {
     readonly property var fileSettings: [
         {key: "videoExtensions", title: qsTr("Video file extensions"), tooltip: extensionsTooltip},
         {key: "imageExtensions", title: qsTr("Image file extensions"), tooltip: extensionsTooltip},
-        {key: "dataExtensions", title: qsTr("Data file extensions"), tooltip: extensionsTooltip}
+        {key: "dataExtensions", title: qsTr("Data file extensions (R3)"), tooltip: extensionsTooltip}
     ]
     readonly property var folderSettings: [
         {key: "landscapeFolder", title: qsTr("Landscape folder name"), tooltip: ""},
@@ -48,7 +48,7 @@ ApplicationWindow {
         {key: "videoFolderAliases", title: qsTr("Video folder aliases (N2)"), tooltip: qsTr("Separate folder names with semicolons. N2 renames or merges matching folders at the project root into the video folder.")},
         {key: "imageFolder", title: qsTr("Image folder"), tooltip: ""},
         {key: "imageFolderAliases", title: qsTr("Image folder aliases (F8)"), tooltip: qsTr("Separate folder names with semicolons. F8 renames or merges matching folders at the project root into the image folder.")},
-        {key: "dataFolder", title: qsTr("Data"), tooltip: ""}
+        {key: "dataFolder", title: qsTr("Data folder (R3)"), tooltip: ""}
     ]
     readonly property bool conflictsMatch: matches(conflictsTitle, conflictsTooltip)
     readonly property bool filesMatch: fileSettings.some(setting => matches(setting.title, setting.tooltip)) || conflictsMatch || allowedFilesMatch
