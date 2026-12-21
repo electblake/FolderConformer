@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-21
+
+### Changed
+
+- Expanded the default image folder aliases (F8) to include `img`, `imgs`, `pic`, `picture`, `pictures`, `photo`, and `photos`.
+- Expanded the default video folder aliases (N2) to include `vid`, `movie`, `movies`, `clip`, and `clips`.
+- Preserved saved alias lists, including empty lists and previously saved defaults.
+
 ## [0.16.0] - 2026-12-21
 
 ### Changed
