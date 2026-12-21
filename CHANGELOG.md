@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-21
+
 ### Added
 
+- Added a remembered `Open Folder and Quit on completion` checkbox after Cancel. It defaults to off and applies only to successful full runs.
 - Added `build-this` and `release-this` agent skills for building the Windows installer, generating its SHA-256 checksum, and publishing GitHub releases.
 - Documented the release policy in `AGENTS.md` to limit testing to changed behavior and skip running Setup on the user's machine.
+
+### Fixed
+
+- Centered the completion dialog over the main window and kept it above FolderConformer without a separate taskbar entry.
 
 ## [0.13.1] - 2026-11-14
 
