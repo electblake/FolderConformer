@@ -21,11 +21,7 @@ ApplicationWindow {
     property string selectedGroup: "general"
     readonly property string searchText: settingsSearch.text.trim().toLowerCase()
     readonly property string configTitle: qsTr("User configuration folder")
-    readonly property string themeTitle: qsTr("Theme")
-    readonly property string themeTooltip: qsTr("Theme changes apply after restarting the app.")
-    readonly property bool configMatches: matches(configTitle, "")
-    readonly property bool themeMatches: matches(themeTitle, themeTooltip)
-    readonly property bool generalMatches: configMatches || themeMatches
+    readonly property bool generalMatches: matches(configTitle, "")
     readonly property string emptyFileTitle: qsTr("E1 — Create empty file")
     readonly property string emptyFileTooltip: qsTr("Filename in project root")
     readonly property string allowedFilesTitle: qsTr("Allowed files")
@@ -184,7 +180,6 @@ ApplicationWindow {
                         spacing: 12
                         GroupBox {
                             title: qsTr("Data")
-                            visible: dialog.configMatches
                             Layout.fillWidth: true
                             ColumnLayout {
                                 anchors.fill: parent
@@ -207,34 +202,6 @@ ApplicationWindow {
                                         objectName: "openConfigFolder"
                                         text: qsTr("Open")
                                         onClicked: dialog.controller.openConfigFolder()
-                                    }
-                                }
-                            }
-                        }
-                        GroupBox {
-                            title: qsTr("Appearance")
-                            visible: dialog.themeMatches
-                            Layout.fillWidth: true
-                            ColumnLayout {
-                                anchors.fill: parent
-                                Label { text: dialog.themeTitle }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    ComboBox {
-                                        objectName: "themeSelector"
-                                        Layout.fillWidth: true
-                                        model: dialog.controller.themes.map(name => name === "" ? qsTr("System default") : name)
-                                        currentIndex: dialog.controller.themes.indexOf(dialog.controller.theme)
-                                        Accessible.name: dialog.themeTitle
-                                        ToolTip.visible: hovered || activeFocus
-                                        ToolTip.text: dialog.themeTooltip
-                                        onActivated: dialog.controller.theme = dialog.controller.themes[currentIndex]
-                                    }
-                                    Button {
-                                        objectName: "restartAndApply"
-                                        text: qsTr("Restart && Apply")
-                                        enabled: !dialog.controller.running && !dialog.controller.updates.busy
-                                        onClicked: dialog.controller.restart()
                                     }
                                 }
                             }

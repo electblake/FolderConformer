@@ -15,12 +15,12 @@ import qt_themes
 from platformdirs import user_config_path, user_log_path
 from static_ffmpeg.run import get_platform_dir
 from PySide6.QtCore import QElapsedTimer, QEvent, QMetaObject, QObject, Property, QProcess, QProcessEnvironment, QSettings, QStringListModel, Qt, QTimer, QUrl, Signal, Slot, QtMsgType, qInstallMessageHandler
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QPalette, QStandardItem, QStandardItemModel
+from PySide6.QtGui import QDesktopServices, QIcon, QPalette, QStandardItem, QStandardItemModel
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlProperty
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtQuickControls2 import QQuickStyle
-from PySide6.QtWidgets import QApplication, QCompleter, QDialog, QDialogButtonBox, QDockWidget, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSpinBox, QStyle, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QCompleter, QDialog, QDialogButtonBox, QDockWidget, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSpinBox, QStyle, QVBoxLayout, QWidget
 
 from folderconformer.updates import APP_NAME, APP_VERSION, Updates, install_after_exit
 from folderconformer.music_model import DEFAULT_AUDIO_CLASSES, MODEL_PATH, MUSIC_THRESHOLD
@@ -82,7 +82,6 @@ class Controller(QObject):
     progress = Signal(int, int, int)
     completionSummary = Signal(str)
     explorerCompleted = Signal(int)
-    restartRequested = Signal()
 
     def __init__(self, folder=None):
         super().__init__()
@@ -96,7 +95,6 @@ class Controller(QObject):
         logger.addHandler(self.log_handler)
         handler = self.log_handler
         self.destroyed.connect(lambda: logger.removeHandler(handler))
-        self.restart_requested = False
         self._check_statuses = {}
         self._updates = Updates(self)
         self._run_state = ""
@@ -109,7 +107,7 @@ class Controller(QObject):
         self._config_folder = self.location_settings.value("configFolder", str(settings_path.parent), type=str)
         self.settings = QSettings(str(Path(self._config_folder) / "FolderConformer.ini"), QSettings.Format.IniFormat)
         self.settings.setFallbacksEnabled(False)
-        self._theme = self.settings.value("appearance/theme", "blender", type=str)
+        self.theme = self.settings.value("appearance/theme", "blender", type=str)
         self._folder = self.settings.value("folder", "", type=str)
         self._open_and_quit = self.settings.value("openFolderAndQuitOnCompletion", False, type=bool)
         self._enumerate_conflicts = self.settings.value("enumerateConflicts", False, type=bool)
@@ -235,7 +233,7 @@ class Controller(QObject):
         return self._updates
 
     def save(self):
-        self.settings.setValue("appearance/theme", self._theme)
+        self.settings.setValue("appearance/theme", self.theme)
         self.settings.setValue("folder", self._folder)
         self.settings.setValue("openFolderAndQuitOnCompletion", self._open_and_quit)
         self.settings.setValue("enumerateConflicts", self._enumerate_conflicts)
@@ -256,27 +254,6 @@ class Controller(QObject):
         self.settings.setValue("rules", json.dumps(self._rules))
         self.settings.sync()
         self.configurationChanged.emit()
-
-    @Slot()
-    def restart(self):
-        self.save()
-        self.location_settings.sync()
-        self.restart_requested = True
-        self.restartRequested.emit()
-        QGuiApplication.quit()
-
-    @Property("QStringList", constant=True)
-    def themes(self):
-        return ["", *sorted(qt_themes.get_themes())]
-
-    @Property(str, notify=configurationChanged)
-    def theme(self):
-        return self._theme
-
-    @theme.setter
-    def theme(self, value):
-        self._theme = value
-        self.save()
 
     @Property(str, notify=configurationChanged)
     def folder(self):
@@ -714,13 +691,17 @@ class MainWindow(QMainWindow):
         self.menu_actions = []
         for title, items in (
             ("&File", ("selectFolderMenu", "settingsMenu", None, "quitMenu")),
-            ("&View", ("inputFolderMenu", "previewMenu", "performanceMenu", "audioMenu", None, "resetLayoutMenu")),
+            ("&View", ("inputFolderMenu", "previewMenu", "performanceMenu", "audioMenu", None, "themeMenu", "resetLayoutMenu")),
             ("&Help", ("aboutMenu", "checkForUpdatesMenu", "installExplorerMenu")),
         ):
             menu = self.menuBar().addMenu(self.tr(title))
             for name in items:
                 if name is None:
                     menu.addSeparator()
+                elif name == "themeMenu":
+                    action = menu.addAction(self.tr("&Theme…"))
+                    action.setObjectName(name)
+                    action.triggered.connect(self.show_theme)
                 elif name == "aboutMenu":
                     action = menu.addAction(self.tr("&About"))
                     action.setObjectName(name)
@@ -770,8 +751,7 @@ class MainWindow(QMainWindow):
         self.preview.setSource(QUrl.fromLocalFile(str(Path(__file__).parent / "qml" / "TargetTree.qml")))
         preview_root = self.preview.rootObject()
         quick_window.fontChanged.connect(lambda: preview_root.setProperty("font", quick_window.property("font")))
-        quick_window.paletteChanged.connect(self.sync_preview_palette)
-        self.sync_preview_palette()
+        self.system_palette = QApplication.palette()
         self.preview.setMinimumSize(math.ceil(preview_root.implicitWidth()), math.ceil(preview_root.implicitHeight()))
         preview_root.implicitWidthChanged.connect(lambda: self.preview.setMinimumWidth(math.ceil(preview_root.implicitWidth())))
         preview_root.implicitHeightChanged.connect(lambda: self.preview.setMinimumHeight(math.ceil(preview_root.implicitHeight())))
@@ -859,7 +839,6 @@ class MainWindow(QMainWindow):
         controller.runningChanged.connect(self.sync_enabled)
         controller.updates.changed.connect(self.sync_enabled)
         quick_window.quitRequested.connect(self.close)
-        controller.restartRequested.connect(self.close)
         self.sync_enabled()
         self.default_layout = self.saveState()
         quick_window.resetLayoutRequested.connect(lambda: self.restoreState(self.default_layout))
@@ -877,14 +856,44 @@ class MainWindow(QMainWindow):
         if self.controller.settings.contains("window/state"):
             self.restoreState(self.controller.settings.value("window/state"))
 
-    def sync_preview_palette(self):
-        for group in ("active", "inactive", "disabled"):
-            for role in ("window", "windowText", "base", "alternateBase", "text", "placeholderText",
-                         "button", "buttonText", "brightText", "light", "midlight", "dark", "mid",
-                         "shadow", "highlight", "highlightedText", "link", "linkVisited", "toolTipBase",
-                         "toolTipText", "accent"):
-                name = f"palette.{group}.{role}"
-                QQmlProperty.write(self.preview.rootObject(), name, QQmlProperty.read(self.quick_window, name))
+    def apply_theme(self, name):
+        palette = QPalette(self.system_palette)
+        if name:
+            qt_themes.update_palette(palette, qt_themes.get_themes()[name])
+        QApplication.setPalette(palette)
+        for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+            for role in QPalette.ColorRole:
+                if role in (QPalette.NoRole, QPalette.NColorRoles):
+                    continue
+                key = role.name[0].lower() + role.name[1:]
+                path = f"palette.{group.name.lower()}.{key}"
+                for surface in (self.quick_window, self.preview.rootObject()):
+                    QQmlProperty.write(surface, path, palette.color(group, role))
+
+    def show_theme(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr("Theme"))
+        layout = QFormLayout(dialog)
+        selector = QComboBox()
+        selector.addItem(self.tr("System default"), "")
+        for name in sorted(qt_themes.get_themes(), key=str.casefold):
+            selector.addItem(name, name)
+        selector.setCurrentIndex(selector.findData(self.controller.theme))
+        layout.addRow(self.tr("&Theme"), selector)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Close)
+        layout.addRow(buttons)
+
+        def apply_selection():
+            name = selector.currentData()
+            self.apply_theme(name)
+            self.controller.theme = name
+            self.controller.settings.setValue("appearance/theme", name)
+            self.controller.settings.sync()
+
+        buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(apply_selection)
+        buttons.rejected.connect(dialog.reject)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
 
     def show_about(self):
         dialog = QDialog(self)
@@ -1049,12 +1058,8 @@ def main():
                                                    context.file, context.line, context.function)
 
     previous_qt_handler = qInstallMessageHandler(qt_message)
-    if controller.theme:
-        app.setStyle("Fusion")
-        QQuickStyle.setStyle("Fusion")
-        palette = QPalette()
-        qt_themes.update_palette(palette, qt_themes.get_themes()[controller.theme])
-        app.setPalette(palette)
+    app.setStyle("Fusion")
+    QQuickStyle.setStyle("Fusion")
     installer = None
 
     def shutdown_ui():
@@ -1074,15 +1079,8 @@ def main():
     engine.setInitialProperties({"controller": controller, "visible": False})
     engine.objectCreationFailed.connect(lambda: app.exit(1))
     engine.load(QUrl.fromLocalFile(str(Path(__file__).parent / "qml" / "Main.qml")))
-    if controller.theme:
-        window = engine.rootObjects()[0]
-        for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
-            for role in QPalette.ColorRole:
-                if role in (QPalette.NoRole, QPalette.NColorRoles):
-                    continue
-                name = role.name[0].lower() + role.name[1:]
-                QQmlProperty.write(window, f"palette.{group.name.lower()}.{name}", palette.color(group, role))
     host = MainWindow(controller, engine.rootObjects()[0])
+    host.apply_theme(controller.theme)
     host.show()
     logger.info("%s %s started; log file: %s", APP_NAME, APP_VERSION, log_file.baseFilename)
     result = app.exec()
@@ -1091,6 +1089,4 @@ def main():
     log_file.close()
     if installer is not None:
         install_after_exit(installer)
-    if controller.restart_requested:
-        subprocess.Popen([sys.executable, "-I", "-m", "folderconformer"])
     return result

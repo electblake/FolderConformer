@@ -8,11 +8,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import PropertyMock, patch
 
+import qt_themes
 from PySide6.QtCore import Q_ARG, QEvent, QMetaObject, QObject, QPointF, QProcess, Qt, QTimer, QUrl
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent, QPalette
 from PySide6.QtQml import QQmlApplicationEngine, QQmlProperty
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDockWidget, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QLabel, QPushButton
 
 from folderconformer.app import Controller, MainWindow, StandardIconProvider
 
@@ -21,6 +22,65 @@ APP = QApplication.instance() or QApplication([])
 
 
 class DockingTests(unittest.TestCase):
+    def test_view_theme_apply_close_and_system_default(self):
+        original = APP.palette()
+        self.addCleanup(APP.setPalette, original)
+        self.host.apply_theme(self.controller.theme)
+        settings_action = self.quick.findChild(QObject, "settingsMenu")
+        QMetaObject.invokeMethod(settings_action, "triggered")
+        settings = self.quick.findChild(QObject, "settingsDialog")
+        settings.close()
+        view = self.host.menuBar().actions()[1].menu()
+        action = next(a for a in view.actions() if a.text().replace("&", "") == "Theme…")
+        action.trigger()
+        dialog = APP.activeModalWidget()
+        selector = dialog.findChild(QComboBox)
+        buttons = dialog.findChild(QDialogButtonBox)
+        self.assertEqual(selector.currentText(), "blender")
+        self.assertEqual(selector.itemText(0), "System default")
+        self.assertEqual([selector.itemText(i) for i in range(1, selector.count())],
+                         sorted(qt_themes.get_themes(), key=str.casefold))
+        for name in ("github_light", "nord"):
+            before = APP.palette()
+            selector.setCurrentText(name)
+            self.assertEqual(APP.palette(), before)
+            self.assertNotEqual(Controller().theme, name)
+            buttons.button(QDialogButtonBox.StandardButton.Apply).click()
+            APP.processEvents()
+            self.assertTrue(dialog.isVisible())
+            expected = QPalette(original)
+            qt_themes.update_palette(expected, qt_themes.get_themes()[name])
+            color = expected.window().color()
+            self.assertEqual(self.host.audio_dock.palette().window().color(), color)
+            self.assertEqual(dialog.palette().window().color(), color)
+            for surface in (self.quick, self.host.preview.rootObject()):
+                self.assertEqual(QQmlProperty.read(surface, "palette.window"), color)
+            self.assertEqual(Controller().theme, name)
+        saved = subprocess.run(
+            [sys.executable, "-c",
+             "from PySide6.QtCore import QSettings; import sys; "
+             "print(QSettings(sys.argv[1], QSettings.Format.IniFormat).value('appearance/theme'))",
+             self.controller.settings.fileName()], capture_output=True, text=True, check=True)
+        self.assertEqual(saved.stdout.strip(), "nord")
+        selector.setCurrentIndex(0)
+        buttons.button(QDialogButtonBox.StandardButton.Close).click()
+        self.assertFalse(dialog.isVisible())
+        self.assertEqual(Controller().theme, "nord")
+        self.assertEqual(APP.palette().window().color(), color)
+        QMetaObject.invokeMethod(settings_action, "triggered")
+        self.assertEqual(QQmlProperty.read(settings, "palette.window"), color)
+        settings.close()
+        action.trigger()
+        dialog = APP.activeModalWidget()
+        selector = dialog.findChild(QComboBox)
+        self.assertEqual(selector.currentText(), "nord")
+        selector.setCurrentIndex(0)
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Apply).click()
+        self.assertEqual(Controller().theme, "")
+        self.assertEqual(APP.palette().window().color(), original.window().color())
+        self.assertEqual(QQmlProperty.read(self.quick, "palette.window"), original.window().color())
+        dialog.close()
+
     def test_completion_dialog_owned_and_centered_on_host(self):
         self.controller.rulesCompleted.emit()
         QTest.qWait(100)
@@ -824,7 +884,7 @@ class DockingTests(unittest.TestCase):
         for rule_id in ("photo_extensions", "video_extensions", "data_extensions"):
             self.assertEqual(controls[rule_id + "RuleType"].property("text"), "file")
 
-    def test_layout_restores_in_fresh_process_after_close_and_restart(self):
+    def test_layout_restores_in_fresh_process_after_close(self):
         script = r"""
 import json, sys
 from pathlib import Path
@@ -880,25 +940,21 @@ def inspect():
          quick.findChild(QObject, menu).property("checked")]
         for dock, menu in ((host.input_dock, "inputFolderMenu"), (host.preview_dock, "previewMenu"), (host.audio_dock, "audioMenu"), (host.performance_dock, "performanceMenu"))
     ]
-    if sys.argv[4] == "restart":
-        controller.restart()
-    else:
-        host.close()
+    host.close()
 QTimer.singleShot(100, inspect)
 qt.exec()
 print(json.dumps(result))
 """
         for scenario in ("docked", "floating", "input_closed", "preview_closed", "audio_closed", "performance_closed"):
-            for shutdown in ("close", "restart"):
-                with self.subTest(scenario=scenario, shutdown=shutdown):
-                    with tempfile.TemporaryDirectory() as directory:
-                        saved = subprocess.run(
-                            [sys.executable, "-c", script, directory, "save", scenario, shutdown],
+            with self.subTest(scenario=scenario):
+                with tempfile.TemporaryDirectory() as directory:
+                    saved = subprocess.run(
+                        [sys.executable, "-c", script, directory, "save", scenario],
+                        capture_output=True, text=True, timeout=15)
+                    self.assertEqual(saved.returncode, 0, saved.stderr)
+                    for _ in range(2):
+                        restored = subprocess.run(
+                            [sys.executable, "-c", script, directory, "restore", scenario],
                             capture_output=True, text=True, timeout=15)
-                        self.assertEqual(saved.returncode, 0, saved.stderr)
-                        for _ in range(2):
-                            restored = subprocess.run(
-                                [sys.executable, "-c", script, directory, "restore", scenario, "close"],
-                                capture_output=True, text=True, timeout=15)
-                            self.assertEqual(restored.returncode, 0, restored.stderr)
-                            self.assertEqual(json.loads(restored.stdout), json.loads(saved.stdout))
+                        self.assertEqual(restored.returncode, 0, restored.stderr)
+                        self.assertEqual(json.loads(restored.stdout), json.loads(saved.stdout))

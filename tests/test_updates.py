@@ -296,7 +296,7 @@ sys.stdin.readline()
             engine.rootObjects.return_value[0].property.return_value = installer
             with patch("folderconformer.app.QApplication", return_value=application), patch(
                 "folderconformer.app.QQmlApplicationEngine", return_value=engine,
-            ), patch("folderconformer.app.Controller", return_value=MagicMock(theme="", restart_requested=False)), patch("folderconformer.app.sys.argv", ["folderconformer"]), patch(
+            ), patch("folderconformer.app.Controller", return_value=MagicMock()), patch("folderconformer.app.sys.argv", ["folderconformer"]), patch(
                 "folderconformer.app.install_after_exit", side_effect=lambda path: events.append(path),
             ) as launch:
                 self.assertEqual(app.main(), 42)
@@ -330,20 +330,3 @@ sys.exit(app.main())
             result = subprocess.run([sys.executable, "-X", "faulthandler", "-c", script, str(self.directory)],
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_restart_launches_after_event_loop_returns(self):
-        self.enterContext(patch.object(app, "MainWindow"))
-        events = []
-        application = MagicMock()
-        callbacks = []
-        application.aboutToQuit.connect.side_effect = callbacks.append
-        application.exec.side_effect = lambda: (callbacks[0](), events.append("quit"), 0)[2]
-        engine = MagicMock()
-        engine.rootObjects.return_value[0].property.return_value = None
-        with patch.object(app, "QApplication", return_value=application), patch.object(
-            app, "QQmlApplicationEngine", return_value=engine,
-        ), patch.object(app, "Controller", return_value=MagicMock(theme="", restart_requested=True)), patch.object(
-            app.sys, "argv", ["folderconformer"],
-        ), patch.object(app.subprocess, "Popen", side_effect=lambda args: events.append(args)):
-            self.assertEqual(app.main(), 0)
-        self.assertEqual(events, ["quit", [app.sys.executable, "-I", "-m", "folderconformer"]])

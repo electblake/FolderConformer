@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PySide6.QtCore import Q_ARG, QEvent, QEventLoop, QMetaObject, QObject, QPointF, QSettings, QTimer, Qt, QUrl
-from PySide6.QtGui import QGuiApplication, QImage, QKeyEvent
+from PySide6.QtGui import QImage, QKeyEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtWidgets import QApplication
@@ -1226,7 +1226,8 @@ class SettingsUiTests(unittest.TestCase):
         general = dialog.findChild(QObject, "generalSettingsGroup")
         rules = dialog.findChild(QObject, "rulesSettingsGroup")
         config = dialog.findChild(QObject, "configFolder")
-        theme = dialog.findChild(QObject, "themeSelector")
+        self.assertIsNone(dialog.findChild(QObject, "themeSelector"))
+        self.assertIsNone(dialog.findChild(QObject, "restartAndApply"))
         empty = dialog.findChild(QObject, "noMatchingSettings")
         self.assertTrue(general.property("visible"))
         self.assertTrue(rules.property("visible"))
@@ -1234,14 +1235,12 @@ class SettingsUiTests(unittest.TestCase):
         QMetaObject.invokeMethod(rules, "clicked")
         self.assertTrue(dialog.findChild(QObject, "rulesSettingsPage").property("visible"))
         self.assertFalse(config.property("visible"))
-        search.setProperty("text", "  RESTARTING  ")
-        self.assertTrue(general.property("visible"))
-        self.assertFalse(rules.property("visible"))
-        self.assertTrue(theme.property("visible"))
-        self.assertFalse(config.property("visible"))
+        for query in ("theme", "restarting", "appearance"):
+            search.setProperty("text", query)
+            self.assertFalse(general.property("visible"))
+            self.assertTrue(empty.property("visible"))
         search.setProperty("text", "configuration")
         self.assertTrue(config.property("visible"))
-        self.assertFalse(theme.property("visible"))
         search.setProperty("text", "E1")
         self.assertFalse(general.property("visible"))
         self.assertTrue(rules.property("visible"))
@@ -1259,7 +1258,6 @@ class SettingsUiTests(unittest.TestCase):
         self.assertTrue(general.property("visible"))
         self.assertTrue(rules.property("visible"))
         self.assertTrue(config.property("visible"))
-        self.assertTrue(theme.property("visible"))
         self.assertFalse(empty.property("visible"))
         QTest.qWait(50)
         sidebar = dialog.findChild(QObject, "settingsSidebar")
@@ -1267,7 +1265,7 @@ class SettingsUiTests(unittest.TestCase):
         self.assertEqual(messages, [])
         dialog.close()
 
-    def test_settings_dialog_saves_theme_and_moves_configuration(self):
+    def test_settings_dialog_moves_configuration(self):
         controller = Controller()
         controller.folder = str(Path(self.temporary.name) / "media")
         engine = QQmlApplicationEngine()
@@ -1283,20 +1281,15 @@ class SettingsUiTests(unittest.TestCase):
         dialog = window.findChild(QQuickWindow, "settingsDialog")
         self.assertTrue(dialog.isVisible())
         self.assertIsNone(window.findChild(QObject, "ruleFoldersPanel"))
-        selector = dialog.findChild(QObject, "themeSelector")
-        self.assertEqual(selector.property("currentText"), "blender")
-        selector.setProperty("currentIndex", controller.themes.index("nord"))
-        QMetaObject.invokeMethod(selector, "activated", Q_ARG(int, selector.property("currentIndex")))
-        self.assertEqual(controller.theme, "nord")
         field = dialog.findChild(QObject, "configFolder")
         destination = str(Path(self.temporary.name) / "settings é")
         field.setProperty("text", destination)
         QMetaObject.invokeMethod(field, "editingFinished")
         restored = Controller()
         self.assertEqual(restored.configFolder, destination)
-        self.assertEqual(restored.theme, "nord")
+        self.assertEqual(restored.theme, "blender")
         self.assertEqual(restored.folder, controller.folder)
-        self.assertEqual(restored.settings.value("appearance/theme"), "nord")
+        self.assertEqual(restored.settings.value("appearance/theme"), "blender")
         self.assertEqual(restored.settings.status(), QSettings.Status.NoError)
         read_script = (
             "import json,sys; from pathlib import Path; from PySide6.QtCore import QCoreApplication; "
@@ -1306,15 +1299,7 @@ class SettingsUiTests(unittest.TestCase):
         )
         result = subprocess.run([sys.executable, "-c", read_script, str(self.config_folder)],
                                 check=True, capture_output=True, text=True)
-        self.assertEqual(json.loads(result.stdout), [destination, "nord", controller.folder])
-        with patch("folderconformer.app.QGuiApplication.quit") as quit_app:
-            QMetaObject.invokeMethod(dialog.findChild(QObject, "restartAndApply"), "clicked")
-            quit_app.assert_called_once()
-        self.assertTrue(controller.restart_requested)
-        self.assertEqual(Controller().theme, "nord")
-        selector.setProperty("currentIndex", 0)
-        QMetaObject.invokeMethod(selector, "activated", Q_ARG(int, 0))
-        self.assertEqual(Controller().theme, "")
+        self.assertEqual(json.loads(result.stdout), [destination, "blender", controller.folder])
         QMetaObject.invokeMethod(dialog.findChild(QObject, "closeSettings"), "clicked")
         self.assertFalse(dialog.isVisible())
         QMetaObject.invokeMethod(menu, "triggered")
@@ -1335,10 +1320,7 @@ from folderconformer import app
 qt = app.QApplication([])
 engine = app.QQmlApplicationEngine()
 config = Path(sys.argv[1])
-theme = sys.argv[2]
 app.user_config_path = lambda *a, **k: config
-controller = app.Controller()
-controller.theme = theme
 colors = []
 def inspect():
     window = engine.rootObjects()[0]
@@ -1348,7 +1330,7 @@ def inspect():
     for obj, expression in ((window, "palette.window.toString()"),
                             (dialog, "palette.window.toString()"),
                             (dialog.findChild(QObject, "configFolder"), "palette.base.toString()"),
-                            (dialog.findChild(QObject, "restartAndApply"), "palette.button.toString()")):
+                            (dialog.findChild(QObject, "openConfigFolder"), "palette.button.toString()")):
         colors.append(QQmlExpression(QQmlEngine.contextForObject(obj), obj, expression).evaluate()[0])
     image = dialog.grabWindow()
     colors.append(image.pixelColor(0, 0).name())
@@ -1368,7 +1350,7 @@ def inspect():
     colors.append(host.preview.grabFramebuffer().pixelColor(0, 0).name())
     window.close()
     return 0
-with patch.object(app, "QApplication", return_value=qt), patch.object(app, "QQmlApplicationEngine", return_value=engine), patch.object(qt, "exec", side_effect=inspect), patch.object(sys, "argv", ["folderconformer"]):
+with patch.object(app, "QApplication", wraps=app.QApplication, return_value=qt), patch.object(app, "QQmlApplicationEngine", return_value=engine), patch.object(qt, "exec", side_effect=inspect), patch.object(sys, "argv", ["folderconformer"]):
     app.main()
 print(json.dumps(colors))
 """
@@ -1376,8 +1358,12 @@ print(json.dumps(colors))
         from PySide6.QtGui import QPalette
         for theme in ("nord", "github_light"):
             with self.subTest(theme=theme):
-                result = subprocess.run([sys.executable, "-c", script, str(self.config_folder), theme],
-                                        check=True, capture_output=True, text=True, timeout=15)
+                controller = Controller()
+                controller.settings.setValue("appearance/theme", theme)
+                controller.settings.sync()
+                result = subprocess.run([sys.executable, "-c", script, str(self.config_folder)],
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
                 palette = QPalette()
                 qt_themes.update_palette(palette, qt_themes.get_themes()[theme])
                 self.assertEqual(json.loads(result.stdout), [palette.window().color().name(),

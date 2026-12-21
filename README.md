@@ -8,7 +8,8 @@ A Windows desktop app for organizing files into folders.
 
 - Configurable, ordered rules with checks before execution. See the [rule reference](docs/RULES.md).
 - File Explorer context-menu integration.
-- Saved settings, adjustable dock layout, and themes.
+- Saved settings and an adjustable dock layout.
+- Live theme switching under **View → Theme…**. Choose a theme or **System default** and click **Apply** to save it immediately. Try another theme in the same dialog or click **Close** to discard an unapplied selection.
 - Parallel media analysis, progress tracking, and activity logs.
 
 ## Install
