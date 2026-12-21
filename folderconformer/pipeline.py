@@ -11,8 +11,8 @@ from folderconformer.music_model import DEFAULT_AUDIO_CLASSES
 from folderconformer.workers import DEFAULT_WORKER_THREADS, RULE_IDENTIFIERS, MusicAnalysis, report, worker_results
 
 
-DEFAULT_IMAGE_FOLDER_ALIASES = "image;images;pics"
-DEFAULT_VIDEO_FOLDER_ALIASES = "video;videos;vids"
+DEFAULT_IMAGE_FOLDER_ALIASES = "image;images;pics;img;imgs;pic;picture;pictures;photo;photos"
+DEFAULT_VIDEO_FOLDER_ALIASES = "video;videos;vids;vid;movie;movies;clip;clips"
 
 
 class MediaProbeError(ValueError):

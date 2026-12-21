@@ -676,10 +676,10 @@ class SettingsUiTests(unittest.TestCase):
         dialog.findChild(QObject, "settingsSearch").setProperty("text", "folder aliases")
 
         for rule_id, key, default, value, source, excluded, destination in (
-            ("rename_images", "imageFolderAliases", "image;images;pics", " ; Snap Shots ; pictures;",
-             "SNAP SHOTS", "Pics", "photo"),
-            ("rename_videos", "videoFolderAliases", "video;videos;vids", " clips ; movie clips ;;",
-             "MOVIE CLIPS", "Vids", "video"),
+            ("rename_images", "imageFolderAliases", "image;images;pics;img;imgs;pic;picture;pictures;photo;photos",
+             " ; Snap Shots ; pictures;", "SNAP SHOTS", "Pics", "photo"),
+            ("rename_videos", "videoFolderAliases", "video;videos;vids;vid;movie;movies;clip;clips",
+             " clips ; movie clips ;;", "MOVIE CLIPS", "Vids", "video"),
         ):
             with self.subTest(rule=rule_id):
                 (folder / destination / "nested").mkdir(parents=True)

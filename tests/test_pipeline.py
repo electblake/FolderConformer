@@ -604,6 +604,33 @@ class PipelineTests(unittest.TestCase):
                 target.rmdir()
         self.assertTrue((self.folder / "images-backup").is_dir())
 
+    def test_new_folder_aliases_match_only_whole_names_at_the_root(self):
+        config = ("Footage", "Stills", "mp4", "png", "Data", "csv")
+        for rule, destination, aliases in (
+            ("rename_images", "Stills", ("ImG", "Imgs", "Pic", "Picture", "Pictures", "Photo", "Photos")),
+            ("rename_videos", "Footage", ("ViD", "Movie", "Movies", "Clip", "Clips")),
+        ):
+            target = self.folder / destination
+            target.mkdir()
+            for alias in aliases:
+                with self.subTest(alias=alias):
+                    source = self.folder / alias
+                    backup = self.folder / (alias + "-backup")
+                    nested = self.folder / "unrelated" / alias
+                    backup.mkdir()
+                    nested.mkdir(parents=True)
+                    self.assertEqual(check_rule(self.folder, rule, *config, FFPROBE, "Wide"), "OK")
+                    source.mkdir()
+                    (source / f"{alias}.txt").write_text(alias)
+                    self.assertEqual(check_rule(self.folder, rule, *config, FFPROBE, "Wide"), "BAD")
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        conform(self.folder, [{"id": rule, "enabled": True}], "Wide", FFPROBE, *config)
+                    self.assertEqual((target / f"{alias}.txt").read_text(), alias)
+                    self.assertFalse(source.exists())
+                    self.assertTrue(backup.is_dir())
+                    self.assertTrue(nested.is_dir())
+                    self.assertEqual(check_rule(self.folder, rule, *config, FFPROBE, "Wide"), "OK")
+
     def test_extension_folders_move_with_contents(self):
         photos = ("JPG", "jpeg", "png", "webp", "heic")
         videos = ("MP4", "ts", "m4v", "wmv", "avi", "mov", "mkv", "webm", "mpg", "mpeg",
