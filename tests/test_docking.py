@@ -1,3 +1,5 @@
+import codecs
+import ctypes
 import json
 import subprocess
 import sys
@@ -19,6 +21,55 @@ APP = QApplication.instance() or QApplication([])
 
 
 class DockingTests(unittest.TestCase):
+    def test_completion_dialog_owned_and_centered_on_host(self):
+        self.controller.rulesCompleted.emit()
+        QTest.qWait(100)
+        dialog = self.quick.findChild(QObject, "conformingCompleteDialog")
+        self.assertTrue(dialog.isVisible())
+        self.assertEqual(dialog.transientParent(), self.host.windowHandle())
+        if sys.platform == "win32":
+            user32 = ctypes.windll.user32
+            hwnd = ctypes.c_void_p(dialog.winId())
+            self.assertEqual(user32.GetWindow(hwnd, 4), int(self.host.winId()))  # GW_OWNER
+            self.assertFalse(user32.GetWindowLongW(hwnd, -20) & 0x40000)  # WS_EX_APPWINDOW
+        self.assertEqual(dialog.modality(), Qt.WindowModality.WindowModal)
+        self.assertLessEqual((dialog.geometry().center() - self.host.geometry().center()).manhattanLength(), 2)
+        dialog.close()
+        self.host.move(40, 55)
+        self.controller.rulesCompleted.emit()
+        QTest.qWait(100)
+        self.assertLessEqual((dialog.geometry().center() - self.host.geometry().center()).manhattanLength(), 2)
+
+    def test_open_folder_and_quit_on_completion(self):
+        self.controller.folder = str(Path(self.controller.settings.fileName()).parent)
+        checkbox = self.quick.findChild(QObject, "openFolderAndQuitOnCompletion")
+        cancel = self.quick.findChild(QObject, "cancelProcessing")
+        self.assertEqual(checkbox.parentItem(), cancel.parentItem())
+        self.assertGreater(checkbox.x(), cancel.x())
+        self.assertFalse(checkbox.property("checked"))
+        QMetaObject.invokeMethod(checkbox, "click")
+        self.assertTrue(Controller().openFolderAndQuitOnCompletion)
+        QMetaObject.invokeMethod(checkbox, "click")
+        self.assertFalse(Controller().openFolderAndQuitOnCompletion)
+        QMetaObject.invokeMethod(checkbox, "click")
+        self.controller._all_rules = True
+        self.controller._kind = "conform"
+        self.controller.decoder = codecs.getincrementaldecoder("utf-8")()
+        self.controller.pending = ""
+        normal = QProcess.ExitStatus.NormalExit
+        with patch("folderconformer.app.QDesktopServices.openUrl") as opened, patch.object(self.controller, "read_output"):
+            for state, code, status in [("stopping", 2, normal), ("stopping", 0, normal),
+                                        ("cancelling", 0, normal), ("", 1, normal),
+                                        ("", 0, QProcess.ExitStatus.CrashExit)]:
+                self.controller._run_state = state
+                self.controller.finished(code, status)
+                opened.assert_not_called()
+                self.assertTrue(self.host.isVisible())
+            self.controller.finished(0, normal)
+            opened.assert_called_once_with(QUrl.fromLocalFile(self.controller.folder))
+            self.assertFalse(self.host.isVisible())
+            self.assertIsNone(self.quick.findChild(QObject, "conformingCompleteDialog"))
+
     def test_performance_dock_threads_persist_disable_and_reset(self):
         dock = self.host.performance_dock
         self.assertEqual(dock.windowTitle(), "Performance")
@@ -718,7 +769,7 @@ class DockingTests(unittest.TestCase):
             controls[item.objectName()] = item
             pending.extend(item.childItems())
         for name in ("executeRules", "checkAll", "pauseProcessing", "stopProcessing", "cancelProcessing",
-                     "openOutputFolder", "copyOutput", "clearOutput", "goToBottom"):
+                     "openFolderAndQuitOnCompletion", "openOutputFolder", "copyOutput", "clearOutput", "goToBottom"):
             button = controls[name]
             position = button.mapToScene(QPointF(0, 0))
             self.assertGreaterEqual(position.x(), 0, name)

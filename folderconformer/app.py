@@ -110,6 +110,7 @@ class Controller(QObject):
         self.settings.setFallbacksEnabled(False)
         self._theme = self.settings.value("appearance/theme", "blender", type=str)
         self._folder = self.settings.value("folder", "", type=str)
+        self._open_and_quit = self.settings.value("openFolderAndQuitOnCompletion", False, type=bool)
         self._enumerate_conflicts = self.settings.value("enumerateConflicts", False, type=bool)
         self._landscape_folder = self.settings.value("landscapeFolder", "Landscape-FULL", type=str)
         self._music_video_folder = self.settings.value("musicVideoFolder", "with-music", type=str)
@@ -228,6 +229,7 @@ class Controller(QObject):
     def save(self):
         self.settings.setValue("appearance/theme", self._theme)
         self.settings.setValue("folder", self._folder)
+        self.settings.setValue("openFolderAndQuitOnCompletion", self._open_and_quit)
         self.settings.setValue("enumerateConflicts", self._enumerate_conflicts)
         self.settings.setValue("landscapeFolder", self._landscape_folder)
         self.settings.setValue("musicVideoFolder", self._music_video_folder)
@@ -288,6 +290,15 @@ class Controller(QObject):
         self._landscape_folder = value
         self._check_statuses = {}
         self.checkStatusesChanged.emit()
+        self.save()
+
+    @Property(bool, notify=configurationChanged)
+    def openFolderAndQuitOnCompletion(self):
+        return self._open_and_quit
+
+    @openFolderAndQuitOnCompletion.setter
+    def openFolderAndQuitOnCompletion(self, value):
+        self._open_and_quit = value
         self.save()
 
     @Property(bool, notify=configurationChanged)
@@ -669,7 +680,12 @@ class Controller(QObject):
             self.runStateChanged.emit()
         else:
             self._waiting = False
-            self._run_state = "cancelled" if self._run_state == "cancelling" else "stopped" if code == 2 else ""
+            if self._run_state == "cancelling":
+                self._run_state = "cancelled"
+            elif code == 2 or (self._run_state == "stopping" and code == 0):
+                self._run_state = "stopped"
+            else:
+                self._run_state = ""
             self.runStateChanged.emit()
             self.completed.emit(code)
             if self._all_rules and code == 0 and _status == QProcess.ExitStatus.NormalExit and self._run_state == "":
@@ -839,6 +855,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.quick_window.setProperty("completionOwner", self.windowHandle())
         if not self.restore_on_show:
             return
         self.restore_on_show = False

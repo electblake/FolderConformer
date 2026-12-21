@@ -7,6 +7,7 @@ ApplicationWindow {
     objectName: "conformingCompleteDialog"
     required property QtObject controller
     signal quitRequested()
+    signal openAndQuitRequested()
     title: qsTr("Conforming Complete")
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.WindowModal
@@ -14,12 +15,12 @@ ApplicationWindow {
     minimumWidth: content.implicitWidth + 48
     height: content.implicitHeight + 48
     minimumHeight: content.implicitHeight + 48
-    onVisibleChanged: {
-        if (visible) {
-            x = transientParent.x + Math.round((transientParent.width - width) / 2)
-            y = transientParent.y + Math.round((transientParent.height - height) / 2)
-            closeButton.forceActiveFocus()
-        }
+    function showCentered() {
+        x = transientParent.x + Math.round((transientParent.width - width) / 2)
+        y = transientParent.y + Math.round((transientParent.height - height) / 2)
+        show()
+        requestActivate()
+        closeButton.forceActiveFocus()
     }
 
     ColumnLayout {
@@ -45,10 +46,7 @@ ApplicationWindow {
                 objectName: "completionOpenFolderAndQuit"
                 Layout.fillWidth: true
                 text: qsTr("Open Folder and Quit")
-                onClicked: {
-                    dialog.controller.openOutputFolder()
-                    dialog.quitRequested()
-                }
+                onClicked: dialog.openAndQuitRequested()
             }
             Button {
                 objectName: "completionQuit"

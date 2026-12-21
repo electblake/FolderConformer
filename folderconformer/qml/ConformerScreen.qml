@@ -59,54 +59,68 @@ Pane {
         GridLayout {
             Layout.fillWidth: true
             columns: screen.availableWidth >= processingActions.implicitWidth + outputActions.implicitWidth + columnSpacing ? 2 : 1
-            RowLayout {
+            GridLayout {
                 id: processingActions
                 Layout.fillWidth: true
-                Button {
-                    objectName: "executeRules"
-                    text: qsTr("Execute rules")
-                    enabled: !screen.controller.running && screen.controller.folder.length > 0
-                        && (!screen.controller.rules.some(rule => (rule.id === "landscape" || rule.id === "landscape_images") && rule.enabled)
-                            || screen.controller.landscapeFolder.length > 0)
-                    onClicked: {
-                        screen.completionSummary = ""
-                        screen.processed = 0
-                        screen.total = 0
-                        screen.remainingSeconds = 0
-                        screen.status = qsTr("Processing…")
-                        screen.statusDetails = ""
-                        screen.controller.start()
+                columns: screen.availableWidth >= runActions.implicitWidth + finishActions.implicitWidth + columnSpacing ? 2 : 1
+                RowLayout {
+                    id: runActions
+                    Button {
+                        objectName: "executeRules"
+                        text: qsTr("Execute rules")
+                        enabled: !screen.controller.running && screen.controller.folder.length > 0
+                            && (!screen.controller.rules.some(rule => (rule.id === "landscape" || rule.id === "landscape_images") && rule.enabled)
+                                || screen.controller.landscapeFolder.length > 0)
+                        onClicked: {
+                            screen.completionSummary = ""
+                            screen.processed = 0
+                            screen.total = 0
+                            screen.remainingSeconds = 0
+                            screen.status = qsTr("Processing…")
+                            screen.statusDetails = ""
+                            screen.controller.start()
+                        }
+                    }
+                    Button {
+                        objectName: "checkAll"
+                        text: qsTr("Check all")
+                        enabled: !screen.controller.running && screen.controller.folder.length > 0
+                            && screen.controller.rules.some(rule => rule.enabled)
+                        onClicked: screen.controller.checkAll()
+                    }
+                    Button {
+                        objectName: "pauseProcessing"
+                        text: screen.controller.runState === "paused" || screen.controller.runState === "pausing"
+                            ? qsTr("Resume") : qsTr("Pause")
+                        enabled: screen.controller.running && !screen.controller.checking && screen.controller.runState !== "stopping"
+                            && screen.controller.runState !== "cancelling"
+                        onClicked: screen.controller.pause()
                     }
                 }
-                Button {
-                    objectName: "checkAll"
-                    text: qsTr("Check all")
-                    enabled: !screen.controller.running && screen.controller.folder.length > 0
-                        && screen.controller.rules.some(rule => rule.enabled)
-                    onClicked: screen.controller.checkAll()
+                RowLayout {
+                    id: finishActions
+                    Layout.fillWidth: true
+                    Button {
+                        objectName: "stopProcessing"
+                        text: qsTr("Stop")
+                        enabled: screen.controller.running && !screen.controller.checking && screen.controller.runState !== "stopping"
+                            && screen.controller.runState !== "cancelling"
+                        onClicked: screen.controller.stop()
+                    }
+                    Button {
+                        objectName: "cancelProcessing"
+                        text: qsTr("Cancel")
+                        enabled: screen.controller.running && screen.controller.runState !== "cancelling"
+                        onClicked: screen.controller.cancel()
+                    }
+                    CheckBox {
+                        objectName: "openFolderAndQuitOnCompletion"
+                        text: qsTr("Open Folder and Quit on completion")
+                        checked: screen.controller.openFolderAndQuitOnCompletion
+                        onToggled: screen.controller.openFolderAndQuitOnCompletion = checked
+                    }
+                    Item { Layout.fillWidth: true }
                 }
-                Button {
-                    objectName: "pauseProcessing"
-                    text: screen.controller.runState === "paused" || screen.controller.runState === "pausing"
-                        ? qsTr("Resume") : qsTr("Pause")
-                    enabled: screen.controller.running && !screen.controller.checking && screen.controller.runState !== "stopping"
-                        && screen.controller.runState !== "cancelling"
-                    onClicked: screen.controller.pause()
-                }
-                Button {
-                    objectName: "stopProcessing"
-                    text: qsTr("Stop")
-                    enabled: screen.controller.running && !screen.controller.checking && screen.controller.runState !== "stopping"
-                        && screen.controller.runState !== "cancelling"
-                    onClicked: screen.controller.stop()
-                }
-                Button {
-                    objectName: "cancelProcessing"
-                    text: qsTr("Cancel")
-                    enabled: screen.controller.running && screen.controller.runState !== "cancelling"
-                    onClicked: screen.controller.cancel()
-                }
-                Item { Layout.fillWidth: true }
             }
             RowLayout {
                 id: outputActions

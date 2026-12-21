@@ -8,6 +8,11 @@ ApplicationWindow {
     id: window
     required property QtObject controller
     property bool nativeMenus: false
+    property QtObject completionOwner: window
+    function openFolderAndQuit() {
+        controller.openOutputFolder()
+        quitRequested()
+    }
     property var pending_installer: null
     signal quitRequested()
     property bool inputVisible: true
@@ -203,8 +208,9 @@ ApplicationWindow {
         sourceComponent: Component {
             ConformingComplete {
                 controller: window.controller
-                transientParent: window
+                transientParent: window.completionOwner
                 palette: window.palette
+                onOpenAndQuitRequested: window.openFolderAndQuit()
                 onQuitRequested: window.quitRequested()
             }
         }
@@ -213,11 +219,12 @@ ApplicationWindow {
     Connections {
         target: window.controller
         function onRulesCompleted() {
-            completionLoader.active = true
-            if (completionLoader.status === Loader.Ready) {
-                completionLoader.item.show()
-                completionLoader.item.requestActivate()
+            if (window.controller.openFolderAndQuitOnCompletion) {
+                window.openFolderAndQuit()
+                return
             }
+            completionLoader.active = true
+            completionLoader.item.showCentered()
         }
     }
 
